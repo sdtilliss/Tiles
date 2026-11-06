@@ -1,0 +1,57 @@
+# Tiles
+
+The classic crossword tile game in the browser — standard 15×15 board, the standard 100-tile English set, the NASPA Word List 2023 (196,601 words), and a computer opponent with a 0–100 strength slider.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm test           # engine tests, incl. brute-force move-gen checks and AI self-play
+npm run build      # production build
+```
+
+## Deploy
+
+It's a standard Next.js app with no environment variables or backend: import the repo on Vercel (or run `vercel`) and it deploys as-is.
+
+## How it works
+
+Everything runs client-side. The dictionary and AI live in a Web Worker so the UI never blocks.
+
+| Path | What it does |
+| --- | --- |
+| `src/engine/constants.ts` | Board layout, premium squares, tile counts and values |
+| `src/engine/rules.ts` | Validates a placement (single line, no gaps, connected, covers ★ first) and scores every word formed |
+| `src/engine/lexicon.ts` | Compact trie (~430k nodes, ~4 MB) built from `public/dictionary.txt` in ~80 ms |
+| `src/engine/movegen.ts` | Appel–Jacobson move generator: finds every legal play, typically in 10–50 ms |
+| `src/engine/leave.ts` | Heuristic value of the tiles kept after a move |
+| `src/engine/ai.ts` | Picks a move for a difficulty level (see below) |
+| `src/engine/game.ts` | Game state transitions: play, swap, pass, end-of-game scoring |
+| `src/worker/` | Worker that owns the dictionary + AI, and a promise-based client |
+| `src/components/` | React UI: board, rack, drag and drop, keyboard entry, sidebar, dialogs |
+
+### Difficulty
+
+- **100**: always plays the highest-equity move (points + value of the tiles it keeps, with endgame awareness), and swaps a hopeless rack.
+- **Below 100**: ranks every legal move by equity and aims at a point between its worst and best options, with noise that narrows as the level rises. How much it cares about its leave also scales with the level.
+
+In self-play, average points per move are roughly 6 at level 0, 18 at 50, and 35 at 100.
+
+### Dictionary
+
+`public/dictionary.txt` is one uppercase word per line. To swap in a different list (e.g. Collins, or the public-domain ENABLE list):
+
+```bash
+npm run dictionary -- path/to/wordlist.txt
+```
+
+Lines may carry definitions after the word; only the first token is kept.
+
+## Rules implemented
+
+- First word covers the center star; later words must connect.
+- Premiums apply only to newly placed tiles; 50-point bingo for using all 7.
+- Swapping requires at least 7 tiles in the bag.
+- The game ends when a player goes out with the bag empty (they gain the opponent's rack value, the opponent loses it) or after six consecutive scoreless turns (each player loses their own rack value).
+- Invalid words are rejected with no penalty (no challenge rule).
