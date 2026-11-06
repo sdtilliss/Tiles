@@ -26,6 +26,9 @@ Everything runs client-side. The dictionary and AI live in a Web Worker so the U
 | `src/engine/lexicon.ts` | Compact trie (~430k nodes, ~4 MB) built from `public/dictionary.txt` in ~80 ms |
 | `src/engine/movegen.ts` | Appel–Jacobson move generator: finds every legal play, typically in 10–50 ms |
 | `src/engine/leave.ts` | Heuristic value of the tiles kept after a move |
+| `src/engine/equity.ts` | Static equity: points now + leave value (or the rack swing once the bag is empty) |
+| `src/engine/simulate.ts` | Monte Carlo look-ahead: deals the opponent random racks and plays out their best reply |
+| `src/engine/endgame.ts` | Endgame search (negamax, alpha-beta, iterative deepening) for when the bag is empty |
 | `src/engine/ai.ts` | Picks a move for a difficulty level (see below) |
 | `src/engine/game.ts` | Game state transitions: play, swap, pass, end-of-game scoring |
 | `src/worker/` | Worker that owns the dictionary + AI, and a promise-based client |
@@ -33,7 +36,7 @@ Everything runs client-side. The dictionary and AI live in a Web Worker so the U
 
 ### Difficulty
 
-- **100**: always plays the highest-equity move (points + value of the tiles it keeps, with endgame awareness), and swaps a hopeless rack.
+- **100 (Max)**: thinks for up to ~2.5 s. It shortlists its 10 highest-equity moves (points + value of the tiles it keeps), then simulates. Each round deals you a random rack from the unseen tiles and finds your best reply to every candidate, and it plays the move with the best average margin. Once the bag is empty it switches to an endgame search over both known racks, which usually solves to the end of the game. It still swaps a hopeless rack. Over 72 games against the previous static version (each deal played twice, seats swapped), it won 55% with an average spread of +18.
 - **Below 100**: ranks every legal move by equity and aims at a point between its worst and best options, with noise that narrows as the level rises. How much it cares about its leave also scales with the level.
 
 In self-play, average points per move are roughly 6 at level 0, 18 at 50, and 35 at 100.

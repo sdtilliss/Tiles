@@ -1,5 +1,5 @@
 import { BOARD_SIZE, CELL_COUNT, COLUMN_LABELS } from './constants';
-import type { Board, Direction } from './types';
+import type { Board, Direction, Placement } from './types';
 
 export function cellIndex(row: number, col: number): number {
   return row * BOARD_SIZE + col;
@@ -23,6 +23,13 @@ export function createBoard(): Board {
 
 export function isBoardEmpty(board: Board): boolean {
   return board.every((cell) => cell === null);
+}
+
+/** A copy of the board with the placements added. */
+export function placeTiles(board: Board, placements: readonly Placement[]): Board {
+  const next = board.slice();
+  for (const p of placements) next[cellIndex(p.row, p.col)] = { letter: p.letter, blank: p.blank };
+  return next;
 }
 
 /** Standard notation for where a word starts: "8H" (across) or "H8" (down). */

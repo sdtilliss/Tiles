@@ -1,9 +1,16 @@
 import type { Random } from './bag';
-import { RACK_SIZE, tileValue } from './constants';
-import { evaluateLeave } from './leave';
+import { RACK_SIZE } from './constants';
+import { solveEndgame } from './endgame';
+import { equity, leaveValue, sumPoints } from './equity';
 import type { Lexicon } from './lexicon';
-import { generateMoves, movePlacements } from './movegen';
+import { generateMoves, movePlacements, type GeneratedMove } from './movegen';
+import { simulate } from './simulate';
 import type { Board, Placement } from './types';
+
+/** How long the Max level thinks per move (simulation or endgame search). */
+export const DEFAULT_THINK_MS = 2500;
+/** How many of the top static moves the Max level simulates. */
+const SIM_CANDIDATES = 10;
 
 export interface AiRequest {
   board: Board;
@@ -13,6 +20,8 @@ export interface AiRequest {
   bagCount: number;
   /** Letters the AI can't see: the bag plus the opponent's rack. */
   unseen: string[];
+  /** Time budget for the Max level's look-ahead. */
+  thinkMs?: number;
 }
 
 export type AiDecision =
@@ -26,60 +35,58 @@ export type AiDecision =
  * - Strategy: how much the bot weighs the tiles it keeps (leave) and, once the
  *   bag is empty, the end-of-game rack swing. Below ~20 it only sees raw points;
  *   from ~85 it weighs them fully.
- * - Accuracy: at 100 it always plays the highest-equity move. Below that it aims
- *   at a point between its worst and best options (by equity), with noise that
- *   narrows as difficulty rises — so 50 plays decent-but-not-best words and 0
- *   plays the kind of short, low-scoring words a beginner finds.
+ * - Accuracy: below 100 it aims at a point between its worst and best options
+ *   (by equity), with noise that narrows as difficulty rises — so 50 plays
+ *   decent-but-not-best words and 0 plays the short, low-scoring words a
+ *   beginner finds.
+ *
+ * At 100 (Max) it looks ahead instead of trusting static equity: it simulates the
+ * opponent's replies to its top candidates, and once the bag is empty it searches
+ * the endgame with both racks known.
  */
 export function chooseMove(lexicon: Lexicon, req: AiRequest, random: Random = Math.random): AiDecision {
+  const deadline = performance.now() + (req.thinkMs ?? DEFAULT_THINK_MS);
   const skill = clamp(req.difficulty, 0, 100) / 100;
   const leaveWeight = smoothstep(0.2, 0.85, skill);
   const moves = generateMoves(req.board, req.rack, lexicon);
 
-  const leaveCache = new Map<string, number>();
-  const leaveValue = (leave: string): number => {
-    let value = leaveCache.get(leave);
-    if (value === undefined) {
-      value = evaluateLeave(leave);
-      leaveCache.set(leave, value);
-    }
-    return value;
-  };
-
-  const exchange = req.bagCount >= RACK_SIZE ? bestExchange(req.rack, leaveValue) : null;
+  const exchange = req.bagCount >= RACK_SIZE ? bestExchange(req.rack) : null;
   if (moves.length === 0) return exchange ? { kind: 'exchange', letters: exchange.letters } : { kind: 'pass' };
 
-  const unseenPoints = sumPoints(req.unseen);
-  const equities = moves.map((m) => {
-    if (leaveWeight === 0) return m.score;
-    if (req.bagCount === 0) {
-      // Going out earns the opponent's rack (and denies them a turn); getting stuck costs ours.
-      const swing = m.leave.length === 0 ? 2 * unseenPoints : -2 * sumPoints(m.leave);
-      return m.score + leaveWeight * swing;
-    }
-    // With only a few tiles left to draw, what we keep matters less.
-    const bagFactor = req.bagCount >= RACK_SIZE ? 1 : 0.5;
-    return m.score + leaveWeight * bagFactor * leaveValue(m.leave);
-  });
+  const context = { leaveWeight, bagCount: req.bagCount, unseenPoints: sumPoints(req.unseen) };
+  const equities = moves.map((m) => equity(m, context));
 
-  let best = 0;
   let min = Infinity;
   let max = -Infinity;
-  equities.forEach((eq, i) => {
-    if (eq > max) {
-      max = eq;
-      best = i;
-    }
+  for (const eq of equities) {
     min = Math.min(min, eq);
-  });
+    max = Math.max(max, eq);
+  }
 
   // Stronger bots swap a hopeless rack instead of making a weak play.
   if (exchange && skill >= 0.6 && leaveWeight * exchange.value > max) {
     return { kind: 'exchange', letters: exchange.letters };
   }
 
-  const pick = skill >= 1 ? best : pickByTarget(equities, min, max, skill, random);
-  return { kind: 'play', placements: movePlacements(moves[pick]) };
+  if (skill < 1) return play(moves[pickByTarget(equities, min, max, skill, random)]);
+
+  if (req.bagCount === 0) {
+    // The unseen tiles are exactly the opponent's rack.
+    const result = solveEndgame(lexicon, req.board, req.rack.join(''), req.unseen.join(''), deadline);
+    return result.move ? play(result.move) : { kind: 'pass' };
+  }
+
+  const top = equities
+    .map((eq, i) => ({ move: moves[i], equity: eq }))
+    .sort((a, b) => b.equity - a.equity)
+    .slice(0, SIM_CANDIDATES);
+  if (top.length === 1) return play(top[0].move);
+  const { best: pick } = simulate(lexicon, req.board, top, req.unseen, req.bagCount, deadline, random);
+  return play(top[pick].move);
+}
+
+function play(move: GeneratedMove): AiDecision {
+  return { kind: 'play', placements: movePlacements(move) };
 }
 
 function pickByTarget(equities: number[], min: number, max: number, skill: number, random: Random): number {
@@ -100,7 +107,7 @@ function pickByTarget(equities: number[], min: number, max: number, skill: numbe
 }
 
 /** Best set of tiles to keep when exchanging (at least one tile goes back). */
-function bestExchange(rack: string[], leaveValue: (leave: string) => number): { letters: string[]; value: number } {
+function bestExchange(rack: string[]): { letters: string[]; value: number } {
   let best = { letters: rack.slice(), value: 0 };
   let bestValue = -Infinity;
   const full = (1 << rack.length) - 1;
@@ -115,12 +122,6 @@ function bestExchange(rack: string[], leaveValue: (leave: string) => number): { 
     }
   }
   return best;
-}
-
-function sumPoints(letters: Iterable<string>): number {
-  let sum = 0;
-  for (const l of letters) sum += tileValue(l);
-  return sum;
 }
 
 function gaussian(random: Random): number {

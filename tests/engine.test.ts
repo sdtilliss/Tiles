@@ -194,6 +194,7 @@ describe('self-play', () => {
           difficulty: difficulty[player],
           bagCount: state.bag.length,
           unseen: unseenTiles(state, player),
+          thinkMs: 0, // Max still runs one simulation round / one search iteration
         },
         random,
       );

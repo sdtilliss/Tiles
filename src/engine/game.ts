@@ -1,7 +1,7 @@
 import { BLANK, MAX_SCORELESS_TURNS, RACK_SIZE, tileValue } from './constants';
 import type { AiDecision } from './ai';
 import { createBag, shuffle, type Random } from './bag';
-import { cellIndex, createBoard } from './board';
+import { createBoard, placeTiles } from './board';
 import { analyzePlacement } from './rules';
 import type { GameState, MoveRecord, PlayAnalysis, Placement, PlayerId, Tile } from './types';
 
@@ -44,8 +44,7 @@ export function unseenTiles(state: GameState, player: PlayerId): string[] {
 /** Commits an already-validated play (see analyzePlacement) and refills the rack. */
 export function applyPlay(state: GameState, player: PlayerId, placements: Placement[], analysis: PlayAnalysis): GameState {
   assertTurn(state, player);
-  const board = state.board.slice();
-  for (const p of placements) board[cellIndex(p.row, p.col)] = { letter: p.letter, blank: p.blank };
+  const board = placeTiles(state.board, placements);
 
   const kept = removeLetters(state.racks[player], placements.map((p) => (p.blank ? BLANK : p.letter)));
   const drawn = state.bag.slice(0, RACK_SIZE - kept.length);
