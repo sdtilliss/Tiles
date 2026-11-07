@@ -15,6 +15,15 @@ npm run build      # production build
 
 It's a standard Next.js app with no environment variables or backend: import the repo on Vercel (or run `vercel`) and it deploys as-is.
 
+## Play offline
+
+After one visit online, the game works with no connection: every difficulty level, and saved games too. Add it to your home screen for an app icon that opens full-screen:
+
+- **iPhone (Chrome or Safari, iOS 16.4+):** tap Share (in Chrome it's in the address bar) → **Add to Home Screen**. Open it once from the home screen while online, because home-screen apps keep their own storage.
+- **Android / desktop Chrome:** menu → **Install app** (or **Add to Home screen**).
+
+The service worker is generated at build time (`scripts/build-service-worker.mjs` writes `public/sw.js` with the build's hashed files), so `npm run build` is required, not just `next build`. The page is network-first, so online visits always get the latest deploy; the cached copy is the fallback.
+
 ## How it works
 
 Everything runs client-side. The dictionary and AI live in a Web Worker so the UI never blocks.

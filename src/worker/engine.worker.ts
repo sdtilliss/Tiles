@@ -10,12 +10,20 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
 };
 
-const lexicon = fetch('/dictionary.txt')
-  .then((res) => {
+const lexicon = loadDictionary().then((text) => Lexicon.fromText(text));
+
+async function loadDictionary(): Promise<string> {
+  try {
+    const res = await fetch('/dictionary.txt');
     if (!res.ok) throw new Error(`Dictionary request failed (${res.status})`);
-    return res.text();
-  })
-  .then((text) => Lexicon.fromText(text));
+    return await res.text();
+  } catch (error) {
+    // Offline, and this worker's request didn't go through the service worker: read its cached copy directly.
+    const cached = typeof caches === 'undefined' ? undefined : await caches.match('/dictionary.txt');
+    if (cached) return cached.text();
+    throw error;
+  }
+}
 
 lexicon.then(
   () => scope.postMessage({ type: 'ready' }),

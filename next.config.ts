@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
         source: '/dictionary.txt',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
       },
+      {
+        // The offline service worker; always revalidate so a new deploy is picked up on the next visit.
+        source: '/sw.js',
+        headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      },
     ];
   },
 };
