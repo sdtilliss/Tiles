@@ -1,11 +1,11 @@
-import { BLANK, MAX_SCORELESS_TURNS, RACK_SIZE, tileValue } from './constants';
+import { BLANK, DEFAULT_DIFFICULTY, MAX_SCORELESS_TURNS, RACK_SIZE, tileValue } from './constants';
 import type { AiDecision } from './ai';
 import { createBag, shuffle, type Random } from './bag';
 import { createBoard, placeTiles } from './board';
 import { analyzePlacement } from './rules';
 import type { GameState, MoveRecord, PlayAnalysis, Placement, PlayerId, Tile } from './types';
 
-export function newGame(random: Random = Math.random): GameState {
+export function newGame(random: Random = Math.random, difficulty: number = DEFAULT_DIFFICULTY): GameState {
   const bag = createBag(random);
   const human = bag.splice(0, RACK_SIZE);
   const ai = bag.splice(0, RACK_SIZE);
@@ -21,7 +21,21 @@ export function newGame(random: Random = Math.random): GameState {
     over: false,
     endReason: null,
     lastPlay: [],
+    difficulty,
   };
+}
+
+/**
+ * The computer's strength can be changed until the game is underway: before anyone has moved,
+ * and not while the computer is working out an opening move.
+ */
+export function canChangeDifficulty(state: GameState): boolean {
+  return !state.over && state.history.length === 0 && state.turn === 'human';
+}
+
+export function withDifficulty(state: GameState, difficulty: number): GameState {
+  if (!canChangeDifficulty(state)) throw new Error('The computer strength is fixed once the game is underway.');
+  return { ...state, difficulty };
 }
 
 export function opponent(player: PlayerId): PlayerId {

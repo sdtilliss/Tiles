@@ -45,6 +45,8 @@ Everything runs client-side. The dictionary and AI live in a Web Worker so the U
 
 ### Difficulty
 
+The level is saved with each game and stays fixed once the game is underway. You can change it in the sidebar until the first move, or pick one when you start a new game (from the New game dialog or the game-over screen).
+
 - **100 (Max)**: thinks for up to ~2.5 s. It shortlists its 10 highest-equity moves (points + value of the tiles it keeps), then simulates. Each round deals you a random rack from the unseen tiles and finds your best reply to every candidate, and it plays the move with the best average margin. Once the bag is empty it switches to an endgame search over both known racks, which usually solves to the end of the game. It still swaps a hopeless rack. Over 72 games against the previous static version (each deal played twice, seats swapped), it won 55% with an average spread of +18.
 - **Below 100**: ranks every legal move by equity and aims at a point between its worst and best options, with noise that narrows as the level rises. How much it cares about its leave also scales with the level.
 

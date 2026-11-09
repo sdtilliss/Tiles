@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { shuffle } from '@/engine/bag';
 import { cellIndex, colOf, createBoard, inBounds, rowOf } from '@/engine/board';
-import { BLANK } from '@/engine/constants';
+import { BLANK, DEFAULT_DIFFICULTY } from '@/engine/constants';
 import {
   applyAiDecision,
   applyExchange,
   applyPass,
   applyPlay,
+  canChangeDifficulty,
   canExchange,
   newGame,
   unseenTiles,
   winner,
+  withDifficulty,
 } from '@/engine/game';
 import { analyzePlacement } from '@/engine/rules';
 import type { Board as BoardCells, Direction, GameState, MoveRecord, PlayAnalysis, Placement, Tile } from '@/engine/types';
@@ -20,9 +22,9 @@ import { useEngine } from '@/hooks/useEngine';
 import { useLatest } from '@/hooks/useLatest';
 import { useTileDrag, type DragSource, type DropTarget } from '@/hooks/useTileDrag';
 import { cx } from '@/lib/cx';
-import { loadDifficulty, loadGame, saveDifficulty, saveGame, DEFAULT_DIFFICULTY } from '@/lib/storage';
+import { loadGame, saveGame } from '@/lib/storage';
 import { Board, type Cursor, type PendingTile, type ScoreBadge } from './Board';
-import { BlankPicker, ConfirmDialog, GameOverDialog, HelpDialog } from './Dialogs';
+import { BlankPicker, ConfirmDialog, GameOverDialog, HelpDialog, NewGameDialog } from './Dialogs';
 import { Rack } from './Rack';
 import { DifficultyControl, MoveLog, Scoreboard, TileTracker } from './Sidebar';
 import { TileFace } from './TileFace';
@@ -43,6 +45,7 @@ const PLACEHOLDER: GameState = {
   over: false,
   endReason: null,
   lastPlay: [],
+  difficulty: DEFAULT_DIFFICULTY,
 };
 
 type DialogKind = 'new-game' | 'pass' | 'help' | 'game-over' | null;
@@ -52,7 +55,8 @@ type Status = { tone: 'info' | 'error' | 'success' | 'muted'; content: ReactNode
 export default function Game() {
   const { engine, status: engineStatus } = useEngine();
   const [game, setGame] = useState<GameState | null>(null);
-  const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY);
+  /** Strength picked in the new-game and game-over dialogs. */
+  const [nextDifficulty, setNextDifficulty] = useState(DEFAULT_DIFFICULTY);
   const [pending, setPending] = useState<PendingTile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Cursor | null>(null);
@@ -86,17 +90,14 @@ export default function Game() {
 
   useEffect(() => {
     setGame(loadGame() ?? newGame());
-    setDifficulty(loadDifficulty());
   }, []);
 
   useEffect(() => {
     if (game) saveGame(game);
   }, [game]);
 
-  const changeDifficulty = (value: number) => {
-    setDifficulty(value);
-    saveDifficulty(value);
-  };
+  const difficultyLocked = !game || !canChangeDifficulty(game);
+  const changeDifficulty = (value: number) => update((g) => withDifficulty(g, value));
 
   // ---- Derived placement state --------------------------------------------
 
@@ -142,7 +143,6 @@ export default function Game() {
   // ---- Computer's turn ----------------------------------------------------
 
   const gameRef = useLatest(game);
-  const difficultyRef = useLatest(difficulty);
   const aiTurn = game && !game.over && game.turn === 'ai' ? game.history.length : null;
 
   useEffect(() => {
@@ -157,7 +157,7 @@ export default function Game() {
       .aiMove({
         board: current.board,
         rack: current.racks.ai.map((t) => t.letter),
-        difficulty: difficultyRef.current,
+        difficulty: current.difficulty,
         bagCount: current.bag.length,
         unseen: unseenTiles(current, 'ai'),
       })
@@ -176,11 +176,13 @@ export default function Game() {
       cancelled = true;
       setThinking(false);
     };
-  }, [aiTurn, ready, engine, gameRef, difficultyRef, update]);
+  }, [aiTurn, ready, engine, gameRef, update]);
 
   useEffect(() => {
-    if (game?.over) setDialog('game-over');
-  }, [game?.over]);
+    if (!game?.over) return;
+    setNextDifficulty(gameRef.current?.difficulty ?? DEFAULT_DIFFICULTY);
+    setDialog('game-over');
+  }, [game?.over, gameRef]);
 
   useEffect(() => {
     if (!flash) return;
@@ -322,16 +324,19 @@ export default function Game() {
     setDialog(null);
   };
 
-  const startNewGame = () => {
-    setGame(newGame());
+  const startNewGame = (difficulty: number) => {
+    setGame(newGame(Math.random, difficulty));
     resetPlacement();
     setFlash(null);
     setDialog(null);
   };
 
   const requestNewGame = () => {
-    if (game && !game.over && game.history.length > 0) setDialog('new-game');
-    else startNewGame();
+    if (!game) return;
+    // Nothing played yet: just deal again (the strength slider is still live in the sidebar).
+    if (canChangeDifficulty(game)) return startNewGame(game.difficulty);
+    setNextDifficulty(game.difficulty);
+    setDialog('new-game');
   };
 
   // ---- Input handlers -----------------------------------------------------
@@ -475,7 +480,7 @@ export default function Game() {
 
       <main className="layout">
         <div className="area-score">
-          <Scoreboard game={view} thinking={thinking} difficulty={difficulty} />
+          <Scoreboard game={view} thinking={thinking} difficulty={view.difficulty} />
         </div>
 
         <section className="area-play">
@@ -545,7 +550,12 @@ export default function Game() {
         </section>
 
         <aside className="area-side">
-          <DifficultyControl value={difficulty} onChange={changeDifficulty} />
+          <DifficultyControl
+            value={view.difficulty}
+            locked={difficultyLocked}
+            onChange={changeDifficulty}
+            onNewGame={requestNewGame}
+          />
           <TileTracker unseen={unseen} bagCount={view.bag.length} />
           <MoveLog history={view.history} />
         </aside>
@@ -576,12 +586,12 @@ export default function Game() {
           setBlankPrompt(null);
         }}
       />
-      <ConfirmDialog
+      <NewGameDialog
         open={dialog === 'new-game'}
-        title="Start a new game?"
-        body="Your current game will be lost."
-        confirmLabel="New game"
-        onConfirm={startNewGame}
+        inProgress={!!game && !game.over && game.history.length > 0}
+        difficulty={nextDifficulty}
+        onDifficultyChange={setNextDifficulty}
+        onStart={() => startNewGame(nextDifficulty)}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
@@ -593,7 +603,16 @@ export default function Game() {
         onCancel={() => setDialog(null)}
       />
       <HelpDialog open={dialog === 'help'} onClose={() => setDialog(null)} />
-      {game && <GameOverDialog open={dialog === 'game-over'} game={game} onClose={() => setDialog(null)} onNewGame={startNewGame} />}
+      {game && (
+        <GameOverDialog
+          open={dialog === 'game-over'}
+          game={game}
+          nextDifficulty={nextDifficulty}
+          onNextDifficultyChange={setNextDifficulty}
+          onClose={() => setDialog(null)}
+          onNewGame={() => startNewGame(nextDifficulty)}
+        />
+      )}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import { LETTERS } from '@/engine/constants';
 import { winner } from '@/engine/game';
 import type { GameState, MoveRecord, PlayerId } from '@/engine/types';
 import { Dialog } from './Dialog';
+import { difficultyDescription } from './difficulty';
+import { StrengthSlider } from './StrengthSlider';
 
 export function BlankPicker({ open, onPick, onCancel }: { open: boolean; onPick: (letter: string) => void; onCancel: () => void }) {
   useEffect(() => {
@@ -65,14 +67,66 @@ export function ConfirmDialog({
   );
 }
 
+/** Picks the computer's strength for the next game; it stays fixed once that game is underway. */
+function NextGameStrength({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <div className="dialog-strength">
+      <StrengthSlider value={value} onChange={onChange} label="Computer strength" />
+      <p className="hint">{difficultyDescription(value)}</p>
+    </div>
+  );
+}
+
+export function NewGameDialog({
+  open,
+  inProgress,
+  difficulty,
+  onDifficultyChange,
+  onStart,
+  onCancel,
+}: {
+  open: boolean;
+  /** Warn that the current game will be lost. */
+  inProgress: boolean;
+  difficulty: number;
+  onDifficultyChange: (value: number) => void;
+  onStart: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={inProgress ? 'Start a new game?' : 'New game'}
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onStart} autoFocus>
+            Start game
+          </button>
+        </>
+      }
+    >
+      {inProgress && <p>Your current game will be lost.</p>}
+      <NextGameStrength value={difficulty} onChange={onDifficultyChange} />
+    </Dialog>
+  );
+}
+
 export function GameOverDialog({
   open,
   game,
+  nextDifficulty,
+  onNextDifficultyChange,
   onClose,
   onNewGame,
 }: {
   open: boolean;
   game: GameState;
+  nextDifficulty: number;
+  onNextDifficultyChange: (value: number) => void;
   onClose: () => void;
   onNewGame: () => void;
 }) {
@@ -134,6 +188,7 @@ export function GameOverDialog({
           );
         })}
       </ul>
+      <NextGameStrength value={nextDifficulty} onChange={onNextDifficultyChange} />
     </Dialog>
   );
 }

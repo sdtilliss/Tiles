@@ -1,19 +1,20 @@
-import { CELL_COUNT } from '@/engine/constants';
+import { CELL_COUNT, DEFAULT_DIFFICULTY } from '@/engine/constants';
 import type { GameState } from '@/engine/types';
 
 // Storage can be unavailable (private mode, blocked site data), so every access is guarded
 // and the game works without it.
 
 const GAME_KEY = 'tiles:game:v1';
-const DIFFICULTY_KEY = 'tiles:difficulty';
-export const DEFAULT_DIFFICULTY = 50;
+/** Older versions kept the strength apart from the game; read only to migrate those saves. */
+const LEGACY_DIFFICULTY_KEY = 'tiles:difficulty';
 
 export function loadGame(): GameState | null {
   try {
     const raw = localStorage.getItem(GAME_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as GameState;
-    return isGameState(data) ? data : null;
+    if (!isGameState(data)) return null;
+    return isDifficulty(data.difficulty) ? data : { ...data, difficulty: loadLegacyDifficulty() };
   } catch {
     return null;
   }
@@ -27,22 +28,17 @@ export function saveGame(game: GameState): void {
   }
 }
 
-export function loadDifficulty(): number {
+function loadLegacyDifficulty(): number {
   try {
-    const raw = localStorage.getItem(DIFFICULTY_KEY);
-    const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : DEFAULT_DIFFICULTY;
+    const value = Number(localStorage.getItem(LEGACY_DIFFICULTY_KEY) ?? NaN);
+    return isDifficulty(value) ? value : DEFAULT_DIFFICULTY;
   } catch {
     return DEFAULT_DIFFICULTY;
   }
 }
 
-export function saveDifficulty(value: number): void {
-  try {
-    localStorage.setItem(DIFFICULTY_KEY, String(value));
-  } catch {
-    // Not persisted.
-  }
+function isDifficulty(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
 function isGameState(data: GameState): boolean {

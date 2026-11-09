@@ -7,6 +7,8 @@ export const BINGO_BONUS = 50;
 /** Six scoreless turns in a row (passes/exchanges) end the game. */
 export const MAX_SCORELESS_TURNS = 6;
 export const BLANK = '?';
+/** Computer strength for a first game (0–100). */
+export const DEFAULT_DIFFICULTY = 50;
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const COLUMN_LABELS = 'ABCDEFGHIJKLMNO';
 

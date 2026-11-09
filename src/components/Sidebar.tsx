@@ -1,8 +1,9 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import { BLANK, LETTERS, TILE_SET } from '@/engine/constants';
 import type { GameState, MoveRecord, PlayerId } from '@/engine/types';
 import { cx } from '@/lib/cx';
 import { difficultyDescription, difficultyLabel } from './difficulty';
+import { StrengthSlider } from './StrengthSlider';
 
 export function Scoreboard({ game, thinking, difficulty }: { game: GameState; thinking: boolean; difficulty: number }) {
   const players: { id: PlayerId; name: string; detail: string }[] = [
@@ -28,33 +29,35 @@ export function Scoreboard({ game, thinking, difficulty }: { game: GameState; th
   );
 }
 
-export function DifficultyControl({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+export function DifficultyControl({
+  value,
+  locked,
+  onChange,
+  onNewGame,
+}: {
+  value: number;
+  /** True once the game is underway: the strength stays fixed until a new game. */
+  locked: boolean;
+  onChange: (value: number) => void;
+  onNewGame: () => void;
+}) {
   return (
-    <section className="panel">
-      <div className="panel-row">
-        <h2 className="panel-title" id="difficulty-label">
-          Computer strength
-        </h2>
-        <span className="difficulty-value">
-          {difficultyLabel(value)} · {value}
-        </span>
-      </div>
-      <input
-        type="range"
-        className="slider"
-        min={0}
-        max={100}
-        step={1}
-        value={value}
-        aria-labelledby="difficulty-label"
-        style={{ '--fill': `${value}%` } as CSSProperties}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      <div className="slider-scale" aria-hidden>
-        <span>Beginner</span>
-        <span>Max</span>
-      </div>
-      <p className="hint">{difficultyDescription(value)} Takes effect on the computer&apos;s next move.</p>
+    <section className="panel" aria-label="Computer strength">
+      <StrengthSlider value={value} onChange={onChange} disabled={locked} label="Computer strength" />
+      <p className="hint">
+        {difficultyDescription(value)}{' '}
+        {locked ? (
+          <>
+            Set for this game.{' '}
+            <button type="button" className="link-button" onClick={onNewGame}>
+              Start a new game
+            </button>{' '}
+            to change it.
+          </>
+        ) : (
+          'You can change it until the first move.'
+        )}
+      </p>
     </section>
   );
 }

@@ -680,6 +680,29 @@ body.dragging * {
   outline-offset: 6px;
 }
 
+/* Locked for the rest of the game: still shows the level, can't be dragged. */
+.slider:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.dialog-strength {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
 .slider-scale {
   display: flex;
   justify-content: space-between;

@@ -72,4 +72,6 @@ export interface GameState {
   endReason: 'out' | 'scoreless' | null;
   /** Cells of the most recent play, for highlighting. */
   lastPlay: number[];
+  /** Computer strength, 0–100. Fixed once the game is underway (see canChangeDifficulty). */
+  difficulty: number;
 }

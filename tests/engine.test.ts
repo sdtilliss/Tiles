@@ -5,7 +5,7 @@ import { chooseMove } from '@/engine/ai';
 import { seededRandom } from '@/engine/bag';
 import { cellIndex, createBoard } from '@/engine/board';
 import { CELL_COUNT, PREMIUMS, TILE_SET } from '@/engine/constants';
-import { applyExchange, applyPass, applyPlay, newGame, unseenTiles } from '@/engine/game';
+import { applyExchange, applyPass, applyPlay, canChangeDifficulty, newGame, unseenTiles, withDifficulty } from '@/engine/game';
 import { evaluateLeave } from '@/engine/leave';
 import { Lexicon } from '@/engine/lexicon';
 import { generateMoves, movePlacements } from '@/engine/movegen';
@@ -175,6 +175,21 @@ describe('leave evaluation', () => {
     expect(evaluateLeave('?S')).toBeGreaterThan(evaluateLeave('ERS'));
     expect(evaluateLeave('ERS')).toBeGreaterThan(evaluateLeave('UUV'));
     expect(evaluateLeave('IIO')).toBeLessThan(0);
+  });
+});
+
+describe('difficulty', () => {
+  it('can only change before the game is underway', () => {
+    const fresh: GameState = { ...newGame(seededRandom(1), 80), turn: 'human' };
+    expect(fresh.difficulty).toBe(80);
+    expect(withDifficulty(fresh, 100).difficulty).toBe(100);
+    // The computer moving first locks it too: it's already choosing its opening at this level.
+    expect(canChangeDifficulty({ ...fresh, turn: 'ai' })).toBe(false);
+
+    const underway = applyPass(fresh, 'human');
+    expect(underway.difficulty).toBe(80);
+    expect(canChangeDifficulty(underway)).toBe(false);
+    expect(() => withDifficulty(underway, 0)).toThrow();
   });
 });
 
