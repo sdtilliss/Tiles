@@ -48,14 +48,14 @@ export function DifficultyControl({
         {difficultyDescription(value)}{' '}
         {locked ? (
           <>
-            Set for this game.{' '}
+            Locked until a{' '}
             <button type="button" className="link-button" onClick={onNewGame}>
-              Start a new game
-            </button>{' '}
-            to change it.
+              new game
+            </button>
+            .
           </>
         ) : (
-          'You can change it until the first move.'
+          'Locks after the first move.'
         )}
       </p>
     </section>

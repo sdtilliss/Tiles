@@ -37,8 +37,8 @@ export function StrengthSlider({
         onChange={(e) => onChange(Number(e.target.value))}
       />
       <div className="slider-scale" aria-hidden>
-        <span>Beginner</span>
-        <span>Max</span>
+        <span>Weaker</span>
+        <span>Stronger</span>
       </div>
     </div>
   );

@@ -7,11 +7,12 @@ export function difficultyLabel(level: number): string {
   return 'Beginner';
 }
 
+/** One short line: the sidebar adds a lock note after it and the pair should fit on two lines. */
 export function difficultyDescription(level: number): string {
-  if (level >= 100) return 'Thinks a few seconds a move: tests its best options against your likely replies, and solves the endgame once the bag is empty.';
-  if (level >= 80) return 'Finds strong moves almost every turn and manages its rack well.';
-  if (level >= 60) return 'A strong club player: good words and sensible tile management.';
-  if (level >= 40) return 'Solid play, but regularly misses the best spot.';
-  if (level >= 20) return 'Plays everyday words for modest scores.';
+  if (level >= 100) return 'Looks ahead and solves the endgame.';
+  if (level >= 80) return 'Strong moves and smart rack management.';
+  if (level >= 60) return 'Good words, sensible tile management.';
+  if (level >= 40) return 'Solid, but often misses the best spot.';
+  if (level >= 20) return 'Everyday words for modest scores.';
   return 'Short, simple words. Very forgiving.';
 }
