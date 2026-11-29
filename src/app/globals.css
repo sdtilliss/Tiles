@@ -159,6 +159,13 @@ body.dragging * {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  /* One size drives the board and the rack, so they scale together at any window size or
+     browser zoom: as wide as the column allows, short enough to leave room below for the
+     rack and buttons. */
+  container-type: inline-size;
+  --board-size: min(100cqi, max(280px, calc(100dvh - 250px)));
+  /* Seven tiles plus gaps and padding (60px) span the board, up to a 54px tile. */
+  --rack-tile: clamp(30px, calc((var(--board-size) - 60px) / 7), 54px);
 }
 
 .area-side {
@@ -173,15 +180,34 @@ body.dragging * {
 
 .board-frame {
   --label: 18px;
-  display: grid;
-  grid-template-columns: var(--label) minmax(0, 1fr);
-  grid-template-rows: var(--label) auto;
-  gap: 4px;
-  width: min(100%, max(340px, calc(100dvh - 250px)));
+  --label-gap: 4px;
+  width: var(--board-size);
   padding: 8px 12px 12px 6px;
   border-radius: 16px;
   background: var(--board-frame);
   box-shadow: var(--shadow);
+}
+
+.board-canvas {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  grid-template-rows: var(--label) auto;
+  gap: var(--label-gap);
+}
+
+/* Double-tap zoom on touch screens: the frame becomes a scrollable viewport onto a larger board. */
+.board-frame-zoomed {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.board-frame-zoomed::-webkit-scrollbar {
+  display: none;
+}
+
+.board-frame-zoomed .board-canvas {
+  width: 200%;
 }
 
 .coords {
@@ -221,6 +247,8 @@ body.dragging * {
   border-radius: 6px;
   background: var(--board-line);
   container-type: inline-size;
+  /* Our own double-tap zoom replaces the browser's; panning and pinching still work. */
+  touch-action: manipulation;
   /* Resolved against the board's width wherever it's used. */
   --tile-size: calc((100cqi - 32px) / 15);
 }
@@ -334,7 +362,6 @@ body.dragging * {
     0 1px 1.5px rgba(0, 0, 0, 0.35);
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
 }
 
 .tile-letter {
@@ -365,6 +392,7 @@ body.dragging * {
     0 0 0 2px var(--accent),
     0 2px 4px rgba(0, 0, 0, 0.3);
   cursor: grab;
+  touch-action: none;
   z-index: 2;
 }
 
@@ -424,7 +452,7 @@ body.dragging * {
 }
 
 .rack {
-  --tile-size: clamp(38px, 11vw, 54px);
+  --tile-size: var(--rack-tile);
   display: grid;
   grid-template-columns: repeat(7, var(--tile-size));
   gap: 6px;
@@ -951,10 +979,13 @@ kbd {
     padding: 10px 8px 32px;
   }
 
+  .area-play {
+    --board-size: min(100cqi, 640px, max(360px, calc(100dvh - 330px)));
+  }
+
   .board-frame {
     --label: 12px;
-    gap: 2px;
-    width: min(100%, 640px);
+    --label-gap: 2px;
     padding: 5px 6px 6px 3px;
     border-radius: 12px;
   }

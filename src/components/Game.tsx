@@ -493,6 +493,8 @@ export default function Game() {
             invalidCells={invalidCells}
             onSquareClick={onSquareClick}
             onPendingPointerDown={(e, tile) => canAct && drag.startDrag(e, { kind: 'board', index: tile.index }, tile)}
+            zoomTaps={!selectedId && !exchanging}
+            onZoomToggle={() => setCursor(null)}
           />
 
           <p className={cx('status', `status-${status.tone}`)} role="status" aria-live="polite">

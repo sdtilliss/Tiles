@@ -219,6 +219,7 @@ export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
           everything, arrow keys move the cursor.
         </li>
         <li>Tap a tile you&apos;ve placed to send it back. Drag tiles within your rack to rearrange them.</li>
+        <li>On a touch screen, double-tap the board to zoom in for a closer look, and again to zoom back out.</li>
         <li>Blanks score zero; you choose their letter. They appear in lowercase in the move list.</li>
         <li>
           The first word must cover the ★. Using all seven tiles earns a 50-point bingo. You can swap tiles while the bag
