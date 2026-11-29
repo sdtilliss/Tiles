@@ -9,6 +9,12 @@ export const MAX_SCORELESS_TURNS = 6;
 export const BLANK = '?';
 /** Computer strength for a first game (0–100). */
 export const DEFAULT_DIFFICULTY = 50;
+/** How long the Max level thinks per move (simulation or endgame search). */
+export const DEFAULT_THINK_MS = 2500;
+/** Minutes on each player's clock, per time control. */
+export const CLOCK_MINUTES = { blitz: 5, tournament: 25 } as const;
+/** Tournament play: points lost per minute (or part of one) a player goes over. */
+export const OVERTIME_PENALTY = 10;
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const COLUMN_LABELS = 'ABCDEFGHIJKLMNO';
 

@@ -1,5 +1,5 @@
 import type { Random } from './bag';
-import { RACK_SIZE } from './constants';
+import { DEFAULT_THINK_MS, RACK_SIZE } from './constants';
 import { solveEndgame } from './endgame';
 import { equity, leaveValue, sumPoints } from './equity';
 import type { Lexicon } from './lexicon';
@@ -7,8 +7,6 @@ import { generateMoves, movePlacements, type GeneratedMove } from './movegen';
 import { simulate } from './simulate';
 import type { Board, Placement } from './types';
 
-/** How long the Max level thinks per move (simulation or endgame search). */
-export const DEFAULT_THINK_MS = 2500;
 /** How many of the top static moves the Max level simulates. */
 const SIM_CANDIDATES = 10;
 

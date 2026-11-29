@@ -669,6 +669,25 @@ body.dragging * {
   font-variant-numeric: tabular-nums;
 }
 
+.player-numbers {
+  text-align: right;
+}
+
+.player-clock {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-running {
+  color: var(--text);
+}
+
+.clock-low {
+  color: var(--danger);
+}
+
 /* The headline number of a sidebar panel: strength level, unseen-tile total. */
 .panel-value {
   font-weight: 700;
@@ -726,10 +745,68 @@ body.dragging * {
   cursor: pointer;
 }
 
-.dialog-strength {
+/* Strength and clock for the next game, in the new-game and game-over dialogs. */
+.dialog-settings {
+  display: grid;
+  gap: 18px;
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.segment {
+  display: grid;
+  gap: 1px;
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.segment:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.segment-on,
+.segment-on:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.segment:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.segment-label {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.segment-detail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .slider-scale {

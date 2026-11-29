@@ -14,7 +14,9 @@ export function loadGame(): GameState | null {
     if (!raw) return null;
     const data = JSON.parse(raw) as GameState;
     if (!isGameState(data)) return null;
-    return isDifficulty(data.difficulty) ? data : { ...data, difficulty: loadLegacyDifficulty() };
+    // Saves from before these settings existed: the strength was kept apart, and every game was untimed.
+    const game = isDifficulty(data.difficulty) ? data : { ...data, difficulty: loadLegacyDifficulty() };
+    return hasValidClock(game) ? game : { ...game, timeControl: 'untimed', clock: null };
   } catch {
     return null;
   }
@@ -39,6 +41,12 @@ function loadLegacyDifficulty(): number {
 
 function isDifficulty(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function hasValidClock({ timeControl, clock }: GameState): boolean {
+  if (timeControl === 'untimed') return clock === null;
+  if (timeControl !== 'blitz' && timeControl !== 'tournament') return false;
+  return Number.isFinite(clock?.human) && Number.isFinite(clock?.ai);
 }
 
 function isGameState(data: GameState): boolean {

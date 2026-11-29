@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { shuffle } from '@/engine/bag';
 import { cellIndex, colOf, createBoard, inBounds, rowOf } from '@/engine/board';
-import { BLANK, DEFAULT_DIFFICULTY } from '@/engine/constants';
+import { BLANK, DEFAULT_DIFFICULTY, DEFAULT_THINK_MS } from '@/engine/constants';
 import {
   applyAiDecision,
   applyExchange,
@@ -12,12 +12,14 @@ import {
   canChangeDifficulty,
   canExchange,
   newGame,
+  spendTime,
   unseenTiles,
   winner,
   withDifficulty,
+  type GameSettings,
 } from '@/engine/game';
 import { analyzePlacement } from '@/engine/rules';
-import type { Board as BoardCells, Direction, GameState, MoveRecord, PlayAnalysis, Placement, Tile } from '@/engine/types';
+import type { Board as BoardCells, Direction, GameState, MoveRecord, PlayAnalysis, Placement, PlayerId, Tile } from '@/engine/types';
 import { useEngine } from '@/hooks/useEngine';
 import { useLatest } from '@/hooks/useLatest';
 import { useTileDrag, type DragSource, type DropTarget } from '@/hooks/useTileDrag';
@@ -46,6 +48,8 @@ const PLACEHOLDER: GameState = {
   endReason: null,
   lastPlay: [],
   difficulty: DEFAULT_DIFFICULTY,
+  timeControl: 'untimed',
+  clock: null,
 };
 
 type DialogKind = 'new-game' | 'pass' | 'help' | 'game-over' | null;
@@ -55,8 +59,8 @@ type Status = { tone: 'info' | 'error' | 'success' | 'muted'; content: ReactNode
 export default function Game() {
   const { engine, status: engineStatus } = useEngine();
   const [game, setGame] = useState<GameState | null>(null);
-  /** Strength picked in the new-game and game-over dialogs. */
-  const [nextDifficulty, setNextDifficulty] = useState(DEFAULT_DIFFICULTY);
+  /** Strength and clock picked in the new-game and game-over dialogs. */
+  const [nextSettings, setNextSettings] = useState<GameSettings>({ difficulty: DEFAULT_DIFFICULTY, timeControl: 'untimed' });
   const [pending, setPending] = useState<PendingTile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cursor, setCursor] = useState<Cursor | null>(null);
@@ -140,9 +144,70 @@ export default function Game() {
       }
     : null;
 
-  // ---- Computer's turn ----------------------------------------------------
+  // ---- Clocks -------------------------------------------------------------
+  // The clock of the player on turn runs from turnStartRef. Time is charged to the game state on
+  // every move (and when the page is hidden, which pauses it), so the save only ever holds
+  // settled time.
 
   const gameRef = useLatest(game);
+  const turnStartRef = useRef<number | null>(null);
+  /** Time on the running clock so far this turn, refreshed by the tick for display. */
+  const [elapsed, setElapsed] = useState(0);
+  const clockLive = !!game?.clock && !game.over && ready;
+  const clockLiveRef = useLatest(clockLive);
+
+  /** Restarts the running clock, unless the page is hidden, and returns the time used since it last started. */
+  const lapClock = useCallback(() => {
+    const now = performance.now();
+    const start = turnStartRef.current;
+    turnStartRef.current = document.visibilityState === 'hidden' ? null : now;
+    setElapsed(0);
+    return start === null ? 0 : now - start;
+  }, []);
+
+  // Start when there's a game in progress and the dictionary is ready (no clock runs before you can move).
+  useEffect(() => {
+    if (clockLive) lapClock();
+  }, [clockLive, lapClock]);
+
+  useEffect(() => {
+    if (!clockLive) return;
+    const tick = setInterval(() => {
+      const start = turnStartRef.current;
+      const g = gameRef.current;
+      if (start === null || !g?.clock || g.over) return;
+      const used = performance.now() - start;
+      if (g.timeControl === 'blitz' && used >= g.clock[g.turn]) {
+        const lap = lapClock();
+        update((c) => (c.over ? c : spendTime(c, c.turn, lap)));
+      } else {
+        setElapsed(used);
+      }
+    }, 200);
+    return () => clearInterval(tick);
+  }, [clockLive, gameRef, lapClock, update]);
+
+  // Pause in the background: bank the time so far, and restart when the page is visible again.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden') {
+        if (clockLiveRef.current) lapClock();
+        return;
+      }
+      const used = lapClock();
+      const g = gameRef.current;
+      if (used <= 0 || !g?.clock || g.over) return;
+      saveGame(spendTime(g, g.turn, used)); // Right away: the page may be closing.
+      update((c) => (c.over ? c : spendTime(c, c.turn, used)));
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [clockLiveRef, gameRef, lapClock, update]);
+
+  const liveClock = view.clock && clockLive ? { ...view.clock, [view.turn]: view.clock[view.turn] - elapsed } : view.clock;
+
+  // ---- Computer's turn ----------------------------------------------------
+
   const aiTurn = game && !game.over && game.turn === 'ai' ? game.history.length : null;
 
   useEffect(() => {
@@ -160,15 +225,20 @@ export default function Game() {
         difficulty: current.difficulty,
         bagCount: current.bag.length,
         unseen: unseenTiles(current, 'ai'),
+        // Never let thinking time be what flags the computer.
+        thinkMs: current.clock ? clamp(current.clock.ai / 10, 250, DEFAULT_THINK_MS) : undefined,
       })
       .then(async (decision) => {
         await wait(AI_MIN_THINK_MS - (performance.now() - started));
-        if (!cancelled) update((g) => (g.turn === 'ai' && !g.over ? applyAiDecision(g, decision) : g));
+        if (cancelled) return;
+        const used = lapClock();
+        update((g) => (g.turn === 'ai' && !g.over ? afterClock(g, 'ai', used, (c) => applyAiDecision(c, decision)) : g));
       })
       .catch((error) => {
         if (cancelled) return;
         console.error(error);
-        update((g) => (g.turn === 'ai' && !g.over ? applyPass(g, 'ai') : g));
+        const used = lapClock();
+        update((g) => (g.turn === 'ai' && !g.over ? afterClock(g, 'ai', used, (c) => applyPass(c, 'ai')) : g));
       })
       .finally(() => !cancelled && setThinking(false));
 
@@ -176,11 +246,18 @@ export default function Game() {
       cancelled = true;
       setThinking(false);
     };
-  }, [aiTurn, ready, engine, gameRef, update]);
+  }, [aiTurn, ready, engine, gameRef, lapClock, update]);
 
   useEffect(() => {
-    if (!game?.over) return;
-    setNextDifficulty(gameRef.current?.difficulty ?? DEFAULT_DIFFICULTY);
+    const over = game?.over ? gameRef.current : null;
+    if (!over) return;
+    // A clock can run out mid-turn, with tiles still on the board.
+    setPending([]);
+    setCursor(null);
+    setSelectedId(null);
+    setExchanging(null);
+    setBlankPrompt(null);
+    setNextSettings({ difficulty: over.difficulty, timeControl: over.timeControl });
     setDialog('game-over');
   }, [game?.over, gameRef]);
 
@@ -248,6 +325,19 @@ export default function Game() {
     });
   };
 
+  /** Rack to rack: the dragged tile and the one it lands on trade places (an empty slot: it moves to the end). */
+  const swapInRack = (tileId: string, slot: number) => {
+    update((g) => {
+      const rack = g.racks.human;
+      const shown = rack.filter((t) => !pendingIds.has(t.id));
+      const from = shown.findIndex((t) => t.id === tileId);
+      if (from < 0) return g;
+      if (slot >= shown.length) shown.push(...shown.splice(from, 1));
+      else [shown[from], shown[slot]] = [shown[slot], shown[from]];
+      return { ...g, racks: { ...g.racks, human: [...shown, ...rack.filter((t) => pendingIds.has(t.id))] } };
+    });
+  };
+
   const shuffleRack = () => update((g) => ({ ...g, racks: { ...g.racks, human: shuffle(g.racks.human) } }));
 
   const typeLetter = (letter: string) => {
@@ -296,7 +386,8 @@ export default function Game() {
           invalid.length === 1 ? `${invalid[0]} is not in the dictionary.` : `Not in the dictionary: ${invalid.join(', ')}.`,
         );
       }
-      update((g) => applyPlay(g, 'human', placements, analysis.analysis));
+      const used = lapClock();
+      update((g) => afterClock(g, 'human', used, (c) => applyPlay(c, 'human', placements, analysis.analysis)));
       resetPlacement();
     } catch (error) {
       console.error(error);
@@ -314,18 +405,21 @@ export default function Game() {
   const confirmExchange = () => {
     if (!exchanging?.size) return;
     const ids = [...exchanging];
-    update((g) => applyExchange(g, 'human', ids));
+    const used = lapClock();
+    update((g) => afterClock(g, 'human', used, (c) => applyExchange(c, 'human', ids)));
     setExchanging(null);
   };
 
   const pass = () => {
-    update((g) => applyPass(g, 'human'));
+    const used = lapClock();
+    update((g) => afterClock(g, 'human', used, (c) => applyPass(c, 'human')));
     resetPlacement();
     setDialog(null);
   };
 
-  const startNewGame = (difficulty: number) => {
-    setGame(newGame(Math.random, difficulty));
+  const startNewGame = (settings: GameSettings) => {
+    setGame(newGame(Math.random, settings));
+    lapClock();
     resetPlacement();
     setFlash(null);
     setDialog(null);
@@ -333,9 +427,7 @@ export default function Game() {
 
   const requestNewGame = () => {
     if (!game) return;
-    // Nothing played yet: just deal again (the strength slider is still live in the sidebar).
-    if (canChangeDifficulty(game)) return startNewGame(game.difficulty);
-    setNextDifficulty(game.difficulty);
+    setNextSettings({ difficulty: game.difficulty, timeControl: game.timeControl });
     setDialog('new-game');
   };
 
@@ -371,7 +463,7 @@ export default function Game() {
       const tile = rackTiles.find((t) => t.id === source.tileId);
       if (!tile) return;
       if (target?.kind === 'square' && canAct) place(target.index, tile, undefined, cursor?.index === target.index ? cursor.dir : null);
-      else if (target?.kind === 'rack') moveToRack(tile.id, target.slot);
+      else if (target?.kind === 'rack') swapInRack(tile.id, target.slot);
       return;
     }
     const tile = pending.find((p) => p.index === source.index);
@@ -430,6 +522,9 @@ export default function Game() {
     if (engineStatus === 'error') return { tone: 'error', content: "Couldn't load the dictionary. Refresh to try again." };
     if (flash) return { tone: 'error', content: flash.text };
     if (!game) return { tone: 'muted', content: 'Setting up…' };
+    if (game.over && game.endReason === 'time') {
+      return { tone: 'info', content: `Game over — ${game.turn === 'human' ? 'you' : 'the computer'} ran out of time.` };
+    }
     if (game.over) {
       const w = winner(game);
       return { tone: 'info', content: w === 'tie' ? "Game over — it's a tie." : `Game over — ${w === 'human' ? 'you' : 'the computer'} won.` };
@@ -480,7 +575,7 @@ export default function Game() {
 
       <main className="layout">
         <div className="area-score">
-          <Scoreboard game={view} thinking={thinking} difficulty={view.difficulty} />
+          <Scoreboard game={view} thinking={thinking} difficulty={view.difficulty} clock={liveClock} />
         </div>
 
         <section className="area-play">
@@ -591,9 +686,9 @@ export default function Game() {
       <NewGameDialog
         open={dialog === 'new-game'}
         inProgress={!!game && !game.over && game.history.length > 0}
-        difficulty={nextDifficulty}
-        onDifficultyChange={setNextDifficulty}
-        onStart={() => startNewGame(nextDifficulty)}
+        settings={nextSettings}
+        onSettingsChange={setNextSettings}
+        onStart={() => startNewGame(nextSettings)}
         onCancel={() => setDialog(null)}
       />
       <ConfirmDialog
@@ -609,10 +704,10 @@ export default function Game() {
         <GameOverDialog
           open={dialog === 'game-over'}
           game={game}
-          nextDifficulty={nextDifficulty}
-          onNextDifficultyChange={setNextDifficulty}
+          nextSettings={nextSettings}
+          onNextSettingsChange={setNextSettings}
           onClose={() => setDialog(null)}
-          onNewGame={() => startNewGame(nextDifficulty)}
+          onNewGame={() => startNewGame(nextSettings)}
         />
       )}
     </div>
@@ -641,6 +736,16 @@ function describeAiMove(move: MoveRecord): string {
     default:
       return '';
   }
+}
+
+/** Charges the player's time, then makes their move, unless their clock ran out first. */
+function afterClock(game: GameState, player: PlayerId, used: number, move: (g: GameState) => GameState): GameState {
+  const charged = spendTime(game, player, used);
+  return charged.over ? charged : move(charged);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function wait(ms: number): Promise<void> {

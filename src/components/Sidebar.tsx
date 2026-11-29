@@ -2,10 +2,25 @@ import { useEffect, useRef } from 'react';
 import { BLANK, LETTERS, TILE_SET } from '@/engine/constants';
 import type { GameState, MoveRecord, PlayerId } from '@/engine/types';
 import { cx } from '@/lib/cx';
+import { formatClock } from './clock';
 import { difficultyDescription, difficultyLabel } from './difficulty';
 import { StrengthSlider } from './StrengthSlider';
 
-export function Scoreboard({ game, thinking, difficulty }: { game: GameState; thinking: boolean; difficulty: number }) {
+/** Under a minute left: the clock turns red. */
+const LOW_TIME_MS = 60_000;
+
+export function Scoreboard({
+  game,
+  thinking,
+  difficulty,
+  clock,
+}: {
+  game: GameState;
+  thinking: boolean;
+  difficulty: number;
+  /** Each player's time left, including the running clock's current turn; null when untimed. */
+  clock: Record<PlayerId, number> | null;
+}) {
   const players: { id: PlayerId; name: string; detail: string }[] = [
     { id: 'human', name: 'You', detail: game.turn === 'human' && !game.over ? 'Your turn' : '' },
     {
@@ -22,7 +37,21 @@ export function Scoreboard({ game, thinking, difficulty }: { game: GameState; th
             <div className="player-name">{name}</div>
             <div className={cx('player-detail', id === 'ai' && thinking && 'thinking')}>{detail || ' '}</div>
           </div>
-          <div className="player-score">{game.scores[id]}</div>
+          <div className="player-numbers">
+            <div className="player-score">{game.scores[id]}</div>
+            {clock && (
+              <div
+                className={cx(
+                  'player-clock',
+                  !game.over && game.turn === id && 'clock-running',
+                  clock[id] < LOW_TIME_MS && 'clock-low',
+                )}
+                aria-label={`${name}: ${formatClock(clock[id])} left`}
+              >
+                {formatClock(clock[id])}
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </section>
@@ -115,7 +144,7 @@ export function MoveLog({ history }: { history: MoveRecord[] }) {
               <li key={i} className={cx('move', `move-${move.player}`)} title={move.kind === 'play' ? move.words.join(', ') : undefined}>
                 <span className="move-player">{move.player === 'human' ? 'You' : 'CPU'}</span>
                 <span className="move-desc">{describeMove(move)}</span>
-                <span className="move-score">{move.kind === 'play' || move.kind === 'adjustment' ? signed(move.score) : '—'}</span>
+                <span className="move-score">{move.kind === 'exchange' || move.kind === 'pass' || move.kind === 'timeout' ? '—' : signed(move.score)}</span>
                 <span className="move-total">{totals[move.player]}</span>
               </li>
             );
@@ -141,6 +170,10 @@ function describeMove(move: MoveRecord) {
       return 'Passed';
     case 'adjustment':
       return move.score > 0 ? `Out bonus (${move.tiles})` : `Tiles left (${move.tiles})`;
+    case 'timeout':
+      return 'Ran out of time';
+    case 'overtime':
+      return `Overtime (${move.minutes} min)`;
   }
 }
 

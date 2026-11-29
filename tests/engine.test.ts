@@ -5,7 +5,7 @@ import { chooseMove } from '@/engine/ai';
 import { seededRandom } from '@/engine/bag';
 import { cellIndex, createBoard } from '@/engine/board';
 import { CELL_COUNT, PREMIUMS, TILE_SET } from '@/engine/constants';
-import { applyExchange, applyPass, applyPlay, canChangeDifficulty, newGame, unseenTiles, withDifficulty } from '@/engine/game';
+import { applyExchange, applyPass, applyPlay, canChangeDifficulty, newGame, spendTime, unseenTiles, winner, withDifficulty } from '@/engine/game';
 import { evaluateLeave } from '@/engine/leave';
 import { Lexicon } from '@/engine/lexicon';
 import { generateMoves, movePlacements } from '@/engine/movegen';
@@ -180,7 +180,7 @@ describe('leave evaluation', () => {
 
 describe('difficulty', () => {
   it('can only change before the game is underway', () => {
-    const fresh: GameState = { ...newGame(seededRandom(1), 80), turn: 'human' };
+    const fresh: GameState = { ...newGame(seededRandom(1), { difficulty: 80 }), turn: 'human' };
     expect(fresh.difficulty).toBe(80);
     expect(withDifficulty(fresh, 100).difficulty).toBe(100);
     // The computer moving first locks it too: it's already choosing its opening at this level.
@@ -190,6 +190,53 @@ describe('difficulty', () => {
     expect(underway.difficulty).toBe(80);
     expect(canChangeDifficulty(underway)).toBe(false);
     expect(() => withDifficulty(underway, 0)).toThrow();
+  });
+});
+
+describe('clocks', () => {
+  const MINUTE = 60_000;
+  const start = (timeControl: GameState['timeControl']): GameState => ({ ...newGame(seededRandom(2), { timeControl }), turn: 'human' });
+  const passes = (state: GameState, n: number) => {
+    for (let i = 0; i < n; i++) state = applyPass(state, state.turn);
+    return state;
+  };
+
+  it('has no clock in an untimed game', () => {
+    const game = start('untimed');
+    expect(game.clock).toBeNull();
+    expect(spendTime(game, 'human', 10 * MINUTE)).toBe(game);
+  });
+
+  it('ends a blitz game when a clock runs out, and that player loses', () => {
+    const game = start('blitz');
+    expect(game.clock).toEqual({ human: 5 * MINUTE, ai: 5 * MINUTE });
+    expect(spendTime(game, 'human', MINUTE).clock?.human).toBe(4 * MINUTE);
+    expect(() => spendTime(game, 'ai', MINUTE)).toThrow();
+
+    // Ahead on the board, but out of time.
+    const flagged = spendTime({ ...game, scores: { human: 300, ai: 100 } }, 'human', 6 * MINUTE);
+    expect(flagged.over).toBe(true);
+    expect(flagged.endReason).toBe('time');
+    expect(flagged.clock?.human).toBe(0);
+    expect(flagged.history.at(-1)).toEqual({ kind: 'timeout', player: 'human', score: 0 });
+    expect(winner(flagged)).toBe('ai');
+    expect(spendTime(flagged, 'human', MINUTE)).toBe(flagged);
+  });
+
+  it('runs tournament clocks into overtime and charges 10 points per minute or part at the end', () => {
+    const game = start('tournament');
+    expect(game.clock?.human).toBe(25 * MINUTE);
+    const late = spendTime(game, 'human', 26 * MINUTE + 1000);
+    expect(late.over).toBe(false);
+    expect(late.clock?.human).toBe(-61_000);
+
+    const onTime = passes({ ...late, clock: { human: 1000, ai: 1000 } }, 6);
+    const over = passes(late, 6);
+    expect(over.endReason).toBe('scoreless');
+    expect(over.history.at(-1)).toEqual({ kind: 'overtime', player: 'human', minutes: 2, score: -20 });
+    expect(over.scores.human).toBe(onTime.scores.human - 20);
+    expect(over.scores.ai).toBe(onTime.scores.ai);
+    expect(onTime.history.some((m) => m.kind === 'overtime')).toBe(false);
   });
 });
 

@@ -1,11 +1,20 @@
-import { BLANK, DEFAULT_DIFFICULTY, MAX_SCORELESS_TURNS, RACK_SIZE, tileValue } from './constants';
+import { BLANK, CLOCK_MINUTES, DEFAULT_DIFFICULTY, MAX_SCORELESS_TURNS, OVERTIME_PENALTY, RACK_SIZE, tileValue } from './constants';
 import type { AiDecision } from './ai';
 import { createBag, shuffle, type Random } from './bag';
 import { createBoard, placeTiles } from './board';
 import { analyzePlacement } from './rules';
-import type { GameState, MoveRecord, PlayAnalysis, Placement, PlayerId, Tile } from './types';
+import type { GameState, MoveRecord, PlayAnalysis, Placement, PlayerId, Tile, TimeControl } from './types';
 
-export function newGame(random: Random = Math.random, difficulty: number = DEFAULT_DIFFICULTY): GameState {
+export interface GameSettings {
+  difficulty: number;
+  timeControl: TimeControl;
+}
+
+export function newGame(
+  random: Random = Math.random,
+  { difficulty = DEFAULT_DIFFICULTY, timeControl = 'untimed' }: Partial<GameSettings> = {},
+): GameState {
+  const clock = timeControl === 'untimed' ? null : CLOCK_MINUTES[timeControl] * 60_000;
   const bag = createBag(random);
   const human = bag.splice(0, RACK_SIZE);
   const ai = bag.splice(0, RACK_SIZE);
@@ -22,6 +31,8 @@ export function newGame(random: Random = Math.random, difficulty: number = DEFAU
     endReason: null,
     lastPlay: [],
     difficulty,
+    timeControl,
+    clock: clock === null ? null : { human: clock, ai: clock },
   };
 }
 
@@ -127,7 +138,29 @@ export function applyAiDecision(state: GameState, decision: AiDecision): GameSta
   return applyPass(state, 'ai');
 }
 
+/**
+ * Charges time to the player on turn. In blitz, a clock that reaches zero ends the game and that
+ * player loses; in tournament play it runs on into overtime, which costs points when the game ends.
+ */
+export function spendTime(state: GameState, player: PlayerId, ms: number): GameState {
+  if (!state.clock || state.over || ms <= 0) return state;
+  assertTurn(state, player);
+  const left = state.clock[player] - ms;
+  if (state.timeControl === 'blitz' && left <= 0) {
+    return {
+      ...state,
+      clock: { ...state.clock, [player]: 0 },
+      history: [...state.history, { kind: 'timeout', player, score: 0 }],
+      over: true,
+      endReason: 'time',
+    };
+  }
+  return { ...state, clock: { ...state.clock, [player]: left } };
+}
+
 export function winner(state: GameState): PlayerId | 'tie' {
+  // A flagged player is still on turn: they never got their move in.
+  if (state.endReason === 'time') return opponent(state.turn);
   const { human, ai } = state.scores;
   return human === ai ? 'tie' : human > ai ? 'human' : 'ai';
 }
@@ -148,7 +181,7 @@ function endByGoingOut(state: GameState, player: PlayerId): GameState {
   const tiles = state.racks[other];
   const value = rackValue(tiles);
   const letters = tiles.map((t) => t.letter).join('');
-  return {
+  return chargeOvertime({
     ...state,
     scores: { ...state.scores, [player]: state.scores[player] + value, [other]: state.scores[other] - value },
     history: [
@@ -158,7 +191,7 @@ function endByGoingOut(state: GameState, player: PlayerId): GameState {
     ],
     over: true,
     endReason: 'out',
-  };
+  });
 }
 
 /** After six scoreless turns, each player loses the value of their own rack. */
@@ -172,7 +205,23 @@ function endByScoreless(state: GameState): GameState {
     scores[player] -= value;
     adjustments.push({ kind: 'adjustment', player, tiles: tiles.map((t) => t.letter).join(''), score: -value });
   }
-  return { ...state, scores, history: [...state.history, ...adjustments], over: true, endReason: 'scoreless' };
+  return chargeOvertime({ ...state, scores, history: [...state.history, ...adjustments], over: true, endReason: 'scoreless' });
+}
+
+/** Tournament play: at the end, each player loses 10 points per minute (or part of one) they went over. */
+function chargeOvertime(state: GameState): GameState {
+  if (state.timeControl !== 'tournament' || !state.clock) return state;
+  const scores = { ...state.scores };
+  const penalties: MoveRecord[] = [];
+  for (const player of ['human', 'ai'] as const) {
+    const over = -state.clock[player];
+    if (over <= 0) continue;
+    const minutes = Math.ceil(over / 60_000);
+    const score = -minutes * OVERTIME_PENALTY;
+    scores[player] += score;
+    penalties.push({ kind: 'overtime', player, minutes, score });
+  }
+  return penalties.length ? { ...state, scores, history: [...state.history, ...penalties] } : state;
 }
 
 function removeLetters(rack: readonly Tile[], letters: string[]): Tile[] {

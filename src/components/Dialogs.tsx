@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { LETTERS } from '@/engine/constants';
-import { winner } from '@/engine/game';
+import { winner, type GameSettings } from '@/engine/game';
 import type { GameState, MoveRecord, PlayerId } from '@/engine/types';
 import { Dialog } from './Dialog';
 import { difficultyDescription } from './difficulty';
 import { StrengthSlider } from './StrengthSlider';
+import { TimeControlPicker } from './TimeControlPicker';
 
 export function BlankPicker({ open, onPick, onCancel }: { open: boolean; onPick: (letter: string) => void; onCancel: () => void }) {
   useEffect(() => {
@@ -67,12 +68,19 @@ export function ConfirmDialog({
   );
 }
 
-/** Picks the computer's strength for the next game; it stays fixed once that game is underway. */
-function NextGameStrength({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+/** The computer's strength and the clock for the next game. */
+function NextGameSettings({ value, onChange }: { value: GameSettings; onChange: (value: GameSettings) => void }) {
   return (
-    <div className="dialog-strength">
-      <StrengthSlider value={value} onChange={onChange} label="Computer strength" />
-      <p className="hint">{difficultyDescription(value)}</p>
+    <div className="dialog-settings">
+      <div>
+        <StrengthSlider
+          value={value.difficulty}
+          onChange={(difficulty) => onChange({ ...value, difficulty })}
+          label="Computer strength"
+        />
+        <p className="hint">{difficultyDescription(value.difficulty)}</p>
+      </div>
+      <TimeControlPicker value={value.timeControl} onChange={(timeControl) => onChange({ ...value, timeControl })} />
     </div>
   );
 }
@@ -80,16 +88,16 @@ function NextGameStrength({ value, onChange }: { value: number; onChange: (value
 export function NewGameDialog({
   open,
   inProgress,
-  difficulty,
-  onDifficultyChange,
+  settings,
+  onSettingsChange,
   onStart,
   onCancel,
 }: {
   open: boolean;
   /** Warn that the current game will be lost. */
   inProgress: boolean;
-  difficulty: number;
-  onDifficultyChange: (value: number) => void;
+  settings: GameSettings;
+  onSettingsChange: (value: GameSettings) => void;
   onStart: () => void;
   onCancel: () => void;
 }) {
@@ -110,7 +118,7 @@ export function NewGameDialog({
       }
     >
       {inProgress && <p>Your current game will be lost.</p>}
-      <NextGameStrength value={difficulty} onChange={onDifficultyChange} />
+      <NextGameSettings value={settings} onChange={onSettingsChange} />
     </Dialog>
   );
 }
@@ -118,15 +126,15 @@ export function NewGameDialog({
 export function GameOverDialog({
   open,
   game,
-  nextDifficulty,
-  onNextDifficultyChange,
+  nextSettings,
+  onNextSettingsChange,
   onClose,
   onNewGame,
 }: {
   open: boolean;
   game: GameState;
-  nextDifficulty: number;
-  onNextDifficultyChange: (value: number) => void;
+  nextSettings: GameSettings;
+  onNextSettingsChange: (value: GameSettings) => void;
   onClose: () => void;
   onNewGame: () => void;
 }) {
@@ -135,11 +143,20 @@ export function GameOverDialog({
   const title = result === 'human' ? 'You win!' : result === 'ai' ? 'The computer wins' : "It's a tie";
   const wentOut = game.history.find((m) => m.kind === 'adjustment')?.player;
   const reason =
-    game.endReason === 'scoreless'
-      ? 'Six scoreless turns in a row ended the game.'
-      : wentOut === 'human'
-        ? 'You played out your last tiles.'
-        : 'The computer played out its last tiles.';
+    game.endReason === 'time'
+      ? `${game.turn === 'human' ? 'You' : 'The computer'} ran out of time.`
+      : game.endReason === 'scoreless'
+        ? 'Six scoreless turns in a row ended the game.'
+        : wentOut === 'human'
+          ? 'You played out your last tiles.'
+          : 'The computer played out its last tiles.';
+  // On time, the score doesn't decide it, so a margin would mislead.
+  const outcome = result === 'tie' || game.endReason === 'time' ? '' : ` ${result === 'human' ? 'You' : 'It'} won by ${margin}.`;
+  const overtime = game.history.flatMap((m) =>
+    m.kind === 'overtime'
+      ? [`${m.player === 'human' ? 'Your' : "The computer's"} overtime cost ${-m.score} points (${m.minutes} min).`]
+      : [],
+  );
 
   return (
     <Dialog
@@ -169,7 +186,8 @@ export function GameOverDialog({
       </div>
       <p>
         {reason}
-        {result !== 'tie' && ` ${result === 'human' ? 'You' : 'It'} won by ${margin}.`}
+        {outcome}
+        {overtime.map((line) => ` ${line}`)}
       </p>
       <ul className="final-stats">
         {(['human', 'ai'] as const).map((player) => {
@@ -188,7 +206,7 @@ export function GameOverDialog({
           );
         })}
       </ul>
-      <NextGameStrength value={nextDifficulty} onChange={onNextDifficultyChange} />
+      <NextGameSettings value={nextSettings} onChange={onNextSettingsChange} />
     </Dialog>
   );
 }
@@ -218,7 +236,7 @@ export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <strong>Keys:</strong> <kbd>Enter</kbd> plays, <kbd>Backspace</kbd> takes back a tile, <kbd>Esc</kbd> recalls
           everything, arrow keys move the cursor.
         </li>
-        <li>Tap a tile you&apos;ve placed to send it back. Drag tiles within your rack to rearrange them.</li>
+        <li>Tap a tile you&apos;ve placed to send it back. Drag a rack tile onto another to swap them.</li>
         <li>On a touch screen, double-tap the board to zoom in for a closer look, and again to zoom back out.</li>
         <li>Blanks score zero; you choose their letter. They appear in lowercase in the move list.</li>
         <li>
@@ -228,6 +246,10 @@ export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
         <li>
           The game ends when someone uses their last tile with the bag empty (they gain the other rack&apos;s points), or
           after six scoreless turns in a row.
+        </li>
+        <li>
+          <strong>Timed games:</strong> pick a clock when you start a new game. In Blitz, running out of time loses. In
+          Tournament, each minute over costs 10 points. Clocks pause while the game is in the background.
         </li>
         <li>Words are checked against the NASPA Word List 2023 (196,601 words).</li>
       </ul>

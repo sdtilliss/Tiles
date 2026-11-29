@@ -52,6 +52,16 @@ The level is saved with each game and stays fixed once the game is underway. You
 
 In self-play, average points per move are roughly 6 at level 0, 18 at 50, and 35 at 100.
 
+### Timed games
+
+Pick a clock in the New game dialog (or on the game-over screen). It's saved with the game.
+
+- **Untimed** (the default): no clocks.
+- **Blitz**: 5 minutes each. A player whose clock runs out loses, whatever the score.
+- **Tournament**: 25 minutes each. A clock can run past zero; at the end, each player loses 10 points per minute (or part of one) they went over.
+
+The computer has a clock too, and caps its thinking time at a tenth of what it has left. Clocks pause while the page is hidden (another tab, the app in the background, the phone locked), and the time used so far is saved then, so a reload doesn't refund it.
+
 ### Dictionary
 
 `public/dictionary.txt` is one uppercase word per line. To swap in a different list (e.g. Collins, or the public-domain ENABLE list):
@@ -69,3 +79,4 @@ Lines may carry definitions after the word; only the first token is kept.
 - Swapping requires at least 7 tiles in the bag.
 - The game ends when a player goes out with the bag empty (they gain the opponent's rack value, the opponent loses it) or after six consecutive scoreless turns (each player loses their own rack value).
 - Invalid words are rejected with no penalty (no challenge rule).
+- Timed games: Blitz loses on time; Tournament charges 10 points per minute over (see above).
