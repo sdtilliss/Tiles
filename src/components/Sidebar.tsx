@@ -71,7 +71,7 @@ export function TileTracker({ unseen, bagCount }: { unseen: string[]; bagCount: 
     <section className="panel">
       <div className="panel-row">
         <h2 className="panel-title">Unseen tiles</h2>
-        <span className="muted">{unseen.length}</span>
+        <span className="panel-value">{unseen.length}</span>
       </div>
       <p className="hint">
         {bagCount} in the bag · {opponentCount} on the computer&apos;s rack

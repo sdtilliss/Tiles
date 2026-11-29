@@ -20,7 +20,7 @@ export function StrengthSlider({
         <span className="panel-title" id={id}>
           {label}
         </span>
-        <span className="difficulty-value">
+        <span className="panel-value">
           {difficultyLabel(value)} · {value}
         </span>
       </div>

@@ -641,7 +641,8 @@ body.dragging * {
   font-variant-numeric: tabular-nums;
 }
 
-.difficulty-value {
+/* The headline number of a sidebar panel: strength level, unseen-tile total. */
+.panel-value {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
