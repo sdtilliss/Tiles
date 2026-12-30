@@ -688,7 +688,7 @@ body.dragging * {
   color: var(--danger);
 }
 
-/* The headline number of a sidebar panel: strength level, unseen-tile total. */
+/* The value beside a panel title, such as the strength level. */
 .panel-value {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -726,23 +726,6 @@ body.dragging * {
 .slider:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 6px;
-}
-
-/* Locked for the rest of the game: still shows the level, can't be dragged. */
-.slider:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
 }
 
 /* Strength and clock for the next game, in the new-game and game-over dialogs. */
@@ -814,6 +797,32 @@ body.dragging * {
   justify-content: space-between;
   color: var(--muted);
   font-size: 11px;
+}
+
+/* Tiles left in the bag and unseen, readable at a glance. */
+.tile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.tile-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tile-stat-value {
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-stat-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .tracker {
@@ -1097,7 +1106,8 @@ kbd {
     grid-template-columns: 1fr 1fr;
   }
 
-  .move-log {
+  /* Before the first move the strength panel takes a row; the tiles and moves sit side by side. */
+  .strength-panel {
     grid-column: 1 / -1;
   }
 }

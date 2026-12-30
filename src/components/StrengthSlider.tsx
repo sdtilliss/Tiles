@@ -5,12 +5,10 @@ import { difficultyLabel } from './difficulty';
 export function StrengthSlider({
   value,
   onChange,
-  disabled = false,
   label,
 }: {
   value: number;
   onChange: (value: number) => void;
-  disabled?: boolean;
   label: ReactNode;
 }) {
   const id = useId();
@@ -31,7 +29,6 @@ export function StrengthSlider({
         max={100}
         step={1}
         value={value}
-        disabled={disabled}
         aria-labelledby={id}
         style={{ '--fill': `${value}%` } as CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}

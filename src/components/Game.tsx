@@ -647,12 +647,7 @@ export default function Game() {
         </section>
 
         <aside className="area-side">
-          <DifficultyControl
-            value={view.difficulty}
-            locked={difficultyLocked}
-            onChange={changeDifficulty}
-            onNewGame={requestNewGame}
-          />
+          {!difficultyLocked && <DifficultyControl value={view.difficulty} onChange={changeDifficulty} />}
           <TileTracker unseen={unseen} bagCount={view.bag.length} />
           <MoveLog history={view.history} />
         </aside>

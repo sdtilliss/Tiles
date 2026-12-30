@@ -58,35 +58,15 @@ export function Scoreboard({
   );
 }
 
-export function DifficultyControl({
-  value,
-  locked,
-  onChange,
-  onNewGame,
-}: {
-  value: number;
-  /** True once the game is underway: the strength stays fixed until a new game. */
-  locked: boolean;
-  onChange: (value: number) => void;
-  onNewGame: () => void;
-}) {
+/**
+ * Shown only until the game is underway. After that the strength is fixed (the scoreboard still
+ * shows it), and the New game dialog is where to change it.
+ */
+export function DifficultyControl({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return (
-    <section className="panel" aria-label="Computer strength">
-      <StrengthSlider value={value} onChange={onChange} disabled={locked} label="Computer strength" />
-      <p className="hint">
-        {difficultyDescription(value)}{' '}
-        {locked ? (
-          <>
-            Locked until a{' '}
-            <button type="button" className="link-button" onClick={onNewGame}>
-              new game
-            </button>
-            .
-          </>
-        ) : (
-          'Locks after the first move.'
-        )}
-      </p>
+    <section className="panel strength-panel" aria-label="Computer strength">
+      <StrengthSlider value={value} onChange={onChange} label="Computer strength" />
+      <p className="hint">{difficultyDescription(value)} Locks after the first move.</p>
     </section>
   );
 }
@@ -95,15 +75,24 @@ export function TileTracker({ unseen, bagCount }: { unseen: string[]; bagCount: 
   const counts = new Map<string, number>();
   for (const letter of unseen) counts.set(letter, (counts.get(letter) ?? 0) + 1);
   const opponentCount = unseen.length - bagCount;
+  const opponentTiles = `${opponentCount} tile${opponentCount === 1 ? '' : 's'}`;
 
   return (
-    <section className="panel">
-      <div className="panel-row">
-        <h2 className="panel-title">Unseen tiles</h2>
-        <span className="panel-value">{unseen.length}</span>
+    <section className="panel" aria-label="Tiles">
+      <div className="tile-stats">
+        <div className="tile-stat">
+          <span className="tile-stat-value">{bagCount}</span>
+          <span className="tile-stat-label">in the bag</span>
+        </div>
+        <div className="tile-stat">
+          <span className="tile-stat-value">{unseen.length}</span>
+          <span className="tile-stat-label">unseen</span>
+        </div>
       </div>
       <p className="hint">
-        {bagCount} in the bag · {opponentCount} on the computer&apos;s rack
+        {bagCount > 0
+          ? `Unseen: the bag plus the computer's ${opponentTiles}.`
+          : `Bag empty: these are the computer's ${opponentTiles}.`}
       </p>
       <div className="tracker">
         {[...LETTERS, BLANK].map((letter) => {
